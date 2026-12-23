@@ -1,6 +1,10 @@
 # Build output
 bin/
 obj/
+artifacts/
+
+# Inno Setup local output
+installer/Output/
 
 # Visual Studio / Rider
 .vs/

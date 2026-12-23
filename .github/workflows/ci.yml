@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, test, and package
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Restore
+        run: dotnet restore PasswordGenerator.slnx
+
+      - name: Build
+        run: dotnet build PasswordGenerator.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test PasswordGenerator.slnx -c Release --no-build --verbosity normal
+
+      - name: Build installer
+        shell: pwsh
+        run: powershell -File .\scripts\build-installer.ps1 -SkipTests
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PasswordGenerator-installer
+          path: artifacts/installer/
+          if-no-files-found: error

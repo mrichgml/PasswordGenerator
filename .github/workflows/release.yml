@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish GitHub Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Resolve version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v\d+\.\d+\.\d+') {
+            throw "Release tags must look like v1.2.3 (optional suffix allowed). Got: $tag"
+          }
+          $version = $tag.Substring(1)
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Building release $tag as version $version"
+
+      - name: Restore
+        run: dotnet restore PasswordGenerator.slnx
+
+      - name: Build
+        run: dotnet build PasswordGenerator.slnx -c Release --no-restore -p:Version=${{ steps.version.outputs.version }}
+
+      - name: Test
+        run: dotnet test PasswordGenerator.slnx -c Release --no-build --verbosity normal
+
+      - name: Build installer
+        shell: pwsh
+        run: powershell -File .\scripts\build-installer.ps1 -Version "${{ steps.version.outputs.version }}" -SkipTests
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $setup = "artifacts/installer/PasswordGenerator-Setup-$env:VERSION-win-x64.exe"
+          $sums = "artifacts/installer/SHA256SUMS.txt"
+          if (-not (Test-Path $setup)) { throw "Missing installer: $setup" }
+          if (-not (Test-Path $sums)) { throw "Missing checksums: $sums" }
+
+          gh release create "${{ github.ref_name }}" `
+            $setup `
+            $sums `
+            --title "Password Generator $env:VERSION" `
+            --generate-notes
