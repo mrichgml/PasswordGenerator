@@ -21,7 +21,14 @@ All modes use a cryptographically strong RNG (`System.Security.Cryptography.Rand
 
 ```
 PasswordGenerator/
-├── PasswordGenerator.sln
+├── PasswordGenerator.slnx
+├── Directory.Build.props            # Shared version and product metadata
+├── installer/
+│   └── PasswordGenerator.iss        # Inno Setup script for the Windows installer
+├── scripts/
+│   └── build-installer.ps1          # One-command local installer build
+├── docs/
+│   └── building-the-installer.md    # Installer and release how-to
 ├── src/
 │   ├── PasswordGenerator.Core/      # Pure C# library: generation + strength estimation
 │   │   ├── PasswordGenerator.cs
@@ -164,6 +171,33 @@ Tests cover:
 * Humorous mode draws only from the naughty word lists.
 * Strength estimator buckets and entropy.
 * Deterministic output for a fixed seed.
+
+## Windows installer
+
+You can build a self-contained win-x64 setup program (`PasswordGenerator-Setup-<version>-win-x64.exe`) on Windows. It installs to `%ProgramFiles%\PasswordGenerator`, adds a Start Menu shortcut, and registers an uninstall entry. The target PC does not need a separate .NET runtime.
+
+Prerequisites: [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) and [Inno Setup 6 or 7](https://jrsoftware.org/isinfo.php).
+
+From the repository root:
+
+```powershell
+powershell -File .\scripts\build-installer.ps1
+```
+
+The setup file is written to `artifacts\installer\`. Full details, including a version override and the manual `dotnet publish` / `ISCC` commands, are in [`docs/building-the-installer.md`](docs/building-the-installer.md).
+
+## GitHub releases
+
+Pushes and pull requests to `main` run the **CI** workflow (restore, build, MSTest, installer artifact) on `windows-latest` with the .NET 9 SDK.
+
+To publish a GitHub Release, push a version tag after the change is on `main`:
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The **Release** workflow builds the tagged commit, runs tests, builds the installer, creates the GitHub Release, and uploads the setup `.exe` plus `SHA256SUMS.txt`. Tag names must look like `v1.0.0`. No code-signing secrets are required.
 
 ## License
 
