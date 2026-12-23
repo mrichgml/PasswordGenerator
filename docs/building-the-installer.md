@@ -103,22 +103,26 @@ dotnet publish src\PasswordGenerator.App\PasswordGenerator.App.csproj `
 
 ## Cutting a GitHub release
 
-Do not create the GitHub Release by hand unless you are recovering from a failed workflow. The **Release** workflow builds, tests, packages, and publishes when you push a version tag:
+The **Release** workflow builds, tests, packages, and publishes when you push a version tag:
 
 ```powershell
 git checkout main
 git pull
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
-Tag names must start with `v` and a three-part version (`v1.0.0`, `v1.2.3-rc.1`). The workflow:
+Tag names must start with `v` and a three-part version (`v1.0.2`, `v1.2.3-rc.1`). The workflow:
 
 1. Checks out the tagged commit on `windows-latest`.
 2. Builds and runs MSTest.
 3. Builds the installer with that version.
-4. Creates a GitHub Release for the tag.
-5. Uploads the setup `.exe` and `SHA256SUMS.txt`.
+4. Creates a GitHub Release for the tag if one does not already exist.
+5. Uploads the setup `.exe` and `SHA256SUMS.txt`. If the release already exists, the assets are attached (or replaced) instead of failing.
+
+Creating the release in the GitHub UI before the workflow finishes is fine. The workflow still attaches the installer.
+
+To rebuild and attach assets for an existing tag after a workflow fix, run **Release** from the Actions tab with `workflow_dispatch` and enter that tag (for example `v1.0.1`). That uses the workflow file on the branch you run it from, and checks out the tagged commit to build.
 
 The workflow uses the default `GITHUB_TOKEN` with `contents: write`. No signing secrets are required.
 

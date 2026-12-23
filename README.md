@@ -195,11 +195,11 @@ Pushes and pull requests to `main` run the **CI** workflow (restore, build, MSTe
 To publish a GitHub Release, push a version tag after the change is on `main`:
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
-The **Release** workflow builds the tagged commit, runs tests, builds the installer, creates the GitHub Release, and uploads the setup `.exe` plus `SHA256SUMS.txt`. Tag names must look like `v1.0.0`. No code-signing secrets are required.
+The **Release** workflow builds the tagged commit, runs tests, builds the installer, and uploads the setup `.exe` plus `SHA256SUMS.txt`. If a release for that tag already exists, the workflow attaches the assets instead of failing. Tag names must look like `v1.0.2`. No code-signing secrets are required. You can also run the **Release** workflow manually and supply an existing tag.
 
 ## License
 
