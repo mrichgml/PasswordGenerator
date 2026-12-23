@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build and publish (for example v1.0.1)
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -14,9 +20,30 @@ jobs:
     runs-on: windows-latest
 
     steps:
+      - name: Resolve tag
+        id: tag
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            "${{ inputs.tag }}"
+          } else {
+            "${{ github.ref_name }}"
+          }
+          $tag = $tag.Trim()
+          if ($tag -notmatch '^v\d+\.\d+\.\d+') {
+            throw "Release tags must look like v1.2.3 (optional suffix allowed). Got: $tag"
+          }
+          $version = $tag.Substring(1)
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Building release $tag as version $version"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: ${{ steps.tag.outputs.tag }}
           fetch-depth: 0
 
       - name: Setup .NET 9
@@ -24,33 +51,20 @@ jobs:
         with:
           dotnet-version: 9.0.x
 
-      - name: Resolve version from tag
-        id: version
-        shell: pwsh
-        run: |
-          $tag = "${{ github.ref_name }}"
-          if ($tag -notmatch '^v\d+\.\d+\.\d+') {
-            throw "Release tags must look like v1.2.3 (optional suffix allowed). Got: $tag"
-          }
-          $version = $tag.Substring(1)
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "Building release $tag as version $version"
-
       - name: Restore
         run: dotnet restore PasswordGenerator.slnx
 
       - name: Build
-        run: dotnet build PasswordGenerator.slnx -c Release --no-restore -p:Version=${{ steps.version.outputs.version }}
+        run: dotnet build PasswordGenerator.slnx -c Release --no-restore -p:Version=${{ steps.tag.outputs.version }}
 
       - name: Test
         run: dotnet test PasswordGenerator.slnx -c Release --no-build --verbosity normal
 
       - name: Build installer
         shell: pwsh
-        run: powershell -File .\scripts\build-installer.ps1 -Version "${{ steps.version.outputs.version }}" -SkipTests
+        run: powershell -File .\scripts\build-installer.ps1 -Version "${{ steps.tag.outputs.version }}" -SkipTests
 
-      - name: Create GitHub Release
+      - name: Publish GitHub Release assets
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -60,8 +74,18 @@ jobs:
           if (-not (Test-Path $setup)) { throw "Missing installer: $setup" }
           if (-not (Test-Path $sums)) { throw "Missing checksums: $sums" }
 
-          gh release create "${{ github.ref_name }}" `
-            $setup `
-            $sums `
-            --title "Password Generator $env:VERSION" `
-            --generate-notes
+          gh release view $env:TAG --json tagName 1>$null 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $env:TAG already exists; uploading installer assets."
+            gh release upload $env:TAG $setup $sums --clobber
+          } else {
+            Write-Host "Creating release $env:TAG."
+            gh release create $env:TAG `
+              $setup `
+              $sums `
+              --title "Password Generator $env:VERSION" `
+              --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to publish GitHub Release assets for $env:TAG"
+          }
